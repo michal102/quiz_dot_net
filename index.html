@@ -1,0 +1,418 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Quiz z .NET</title>
+<meta name="claude:search" content="Interaktywny quiz jednokrotnego wyboru (odpowiedzi A, B, C, D) do egzaminu z architektury i programowania w .NET: C#, ASP.NET Core MVC, Razor Pages, Entity Framework Core, WebAPI, REST, JWT, Identity, testowanie xUnit, lokalizacja, Docker, SignalR, Blazor. Pytania są losowane z puli i znikają z niej po odpowiedzi, aż pula się wyczerpie albo zostanie zresetowana. Można wybrać wykład lub grupę pytań. Jasny i ciemny motyw.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500&family=Roboto:wght@400;500;700&display=swap">
+<style>
+/* Layout: one column like a paper test sheet. Status strip, scope picker, one question card, lettered answer rows (A-D). */
+:root {
+  --bg: #f2f5fa;
+  --surface: #ffffff;
+  --ink: #13233f;
+  --muted: #5a6a85;
+  --line: #d3dcea;
+  --accent: #1f5fae;
+  --accent-ink: #ffffff;
+  --accent-soft: #e6eefa;
+  --good: #16703f;
+  --good-bg: #e3f4ea;
+  --bad: #b3261e;
+  --bad-bg: #fbe6e4;
+  --font-text: 'Roboto', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-code: 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e1626;
+    --surface: #162136;
+    --ink: #e7edf8;
+    --muted: #9bacc6;
+    --line: #2a3b58;
+    --accent: #6ea8ee;
+    --accent-ink: #0b1626;
+    --accent-soft: #1c2d4a;
+    --good: #63d392;
+    --good-bg: #14352a;
+    --bad: #ff948b;
+    --bad-bg: #3b1d1d;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e1626;
+  --surface: #162136;
+  --ink: #e7edf8;
+  --muted: #9bacc6;
+  --line: #2a3b58;
+  --accent: #6ea8ee;
+  --accent-ink: #0b1626;
+  --accent-soft: #1c2d4a;
+  --good: #63d392;
+  --good-bg: #14352a;
+  --bad: #ff948b;
+  --bad-bg: #3b1d1d;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 400 16px/1.5 var(--font-text);
+  padding-block: 24px 56px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.wrap { max-width: 680px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+
+.head { padding-bottom: 14px; border-bottom: 2px solid var(--accent); }
+h1 { margin: 0; font-size: 1.75rem; line-height: 1.15; font-weight: 700; letter-spacing: -0.01em; text-wrap: balance; }
+.sub { margin: 6px 0 0; color: var(--muted); font-size: 0.9375rem; max-width: 60ch; }
+
+.status { display: flex; flex-direction: column; gap: 8px; }
+.stats { display: flex; justify-content: space-between; gap: 4px 16px; flex-wrap: wrap; font-size: 0.875rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.stats b { color: var(--ink); font-weight: 700; }
+.track { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+#bar { height: 100%; width: 0; background: var(--accent); transition: width 0.25s; }
+
+.controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: stretch; }
+.pick { flex: 1 1 280px; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.pick label { font-size: 0.75rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.pick select {
+  width: 100%; min-height: 48px; padding: 0 12px;
+  border: 1px solid var(--line); border-radius: 8px;
+  background: var(--surface); color: var(--ink);
+  font: 500 0.9375rem var(--font-text);
+}
+.ghost {
+  align-self: flex-end;
+  min-height: 48px; padding: 0 14px;
+  border: 1px solid var(--line); border-radius: 8px;
+  background: var(--surface); color: var(--ink);
+  font: 500 0.875rem var(--font-text); cursor: pointer;
+}
+.ghost:disabled { opacity: 0.45; cursor: default; }
+.ghost.armed { border-color: var(--bad); background: var(--bad-bg); color: var(--bad); font-weight: 700; }
+
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 16px; }
+@media (max-width: 480px) { .card { padding: 16px; } }
+.meta { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; font-size: 0.75rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.q { margin: 0; font-size: 1.3125rem; line-height: 1.4; font-weight: 500; text-wrap: balance; outline: none; overflow-wrap: anywhere; }
+code { font-family: var(--font-code); font-size: 0.88em; background: var(--accent-soft); padding: 0.1em 0.35em; border-radius: 4px; }
+
+.opts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.opt {
+  width: 100%; min-height: 56px; padding: 10px 12px;
+  display: flex; align-items: center; gap: 12px;
+  border: 1px solid var(--line); border-radius: 10px;
+  background: var(--bg); color: var(--ink);
+  font: inherit; text-align: left; cursor: pointer;
+  transition: border-color 0.12s, background-color 0.12s;
+}
+.opt:hover:not([aria-disabled="true"]) { border-color: var(--accent); }
+.ltr { flex: none; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 6px; background: var(--surface); border: 1px solid var(--line); font-weight: 700; font-size: 0.9375rem; }
+.txt { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.mark { flex: none; width: 22px; height: 22px; display: grid; place-items: center; }
+.mark svg { width: 22px; height: 22px; }
+.opt[aria-disabled="true"] { cursor: default; }
+.opt.is-right { border-color: var(--good); background: var(--good-bg); }
+.opt.is-right .ltr { background: var(--good); border-color: var(--good); color: var(--surface); }
+.opt.is-right .mark { color: var(--good); }
+.opt.is-wrong { border-color: var(--bad); background: var(--bad-bg); }
+.opt.is-wrong .ltr { background: var(--bad); border-color: var(--bad); color: var(--surface); }
+.opt.is-wrong .mark { color: var(--bad); }
+.opt.is-dim { opacity: 0.6; }
+
+.result { display: flex; flex-wrap: wrap; gap: 2px 8px; padding: 12px 14px; border-radius: 10px; font-size: 0.9375rem; }
+.result.good { background: var(--good-bg); color: var(--good); }
+.result.bad { background: var(--bad-bg); color: var(--bad); }
+.result strong { font-weight: 700; }
+.note { margin: 0; font-size: 0.8125rem; color: var(--muted); }
+.hint { display: none; margin: 0; font-size: 0.75rem; color: var(--muted); }
+@media (hover: hover) { .hint { display: block; } }
+
+.btn {
+  align-self: flex-start; min-height: 44px; padding: 0 20px;
+  border: 0; border-radius: 8px;
+  background: var(--accent); color: var(--accent-ink);
+  font: 700 1rem var(--font-text); cursor: pointer;
+}
+.btn.alt { background: transparent; color: var(--ink); border: 1px solid var(--line); font-weight: 500; }
+.row { display: flex; flex-wrap: wrap; gap: 10px; }
+.end { display: flex; flex-direction: column; gap: 10px; }
+.eyebrow { margin: 0; font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.score { margin: 0; font-size: 2.5rem; line-height: 1.1; font-weight: 700; font-variant-numeric: tabular-nums; }
+.end .muted { margin: 0 0 6px; color: var(--muted); max-width: 52ch; }
+
+.foot { margin: 0; font-size: 0.8125rem; color: var(--muted); max-width: 62ch; }
+
+button:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <header class="head">
+    <h1>Quiz z .NET</h1>
+    <p class="sub" id="sub"></p>
+  </header>
+
+  <section class="status" aria-label="Postęp">
+    <div class="stats">
+      <span>Pozostało <b id="left">0</b> z <b id="total">0</b></span>
+      <span>Poprawne <b id="ok">0</b> z <b id="ans">0</b></span>
+    </div>
+    <div class="track" id="track" role="progressbar" aria-label="Przerobione pytania" aria-valuemin="0" aria-valuenow="0" aria-valuemax="1"><div id="bar"></div></div>
+  </section>
+
+  <div class="controls">
+    <div class="pick">
+      <label for="scope">Zakres pytań</label>
+      <select id="scope"></select>
+    </div>
+    <button type="button" class="ghost" id="reset">Resetuj pulę</button>
+  </div>
+
+  <article class="card" id="card" aria-live="polite"></article>
+
+  <p class="foot">Plik z pytaniami nie zawierał klucza odpowiedzi. Klucz powstał na podstawie wykładów, a pytania oznaczone jako mniej pewne warto sprawdzić w notatkach. Egzamin jest „podchwytliwy”, więc czytaj wszystkie odpowiedzi. Pytania z wykładów mają podaną stronę w pliku PDF. Postęp zapisuje się w tej przeglądarce, a reset czyści całą pulę.</p>
+</main>
+
+<script>
+var LECT = ["Wprowadzenie do C# i .NET","Platforma ASP.NET Core (MVC)","Razor Pages, DI i ORM","Usługi sieciowe, REST i WebAPI","Uwierzytelnianie, autoryzacja i bezpieczeństwo","Testowanie aplikacji","Globalizacja i lokalizacja","Wdrażanie i monitorowanie","Różności: odporność, kolejki, zadania w tle, HTMX, SignalR","Blazor"];
+var DATA = [{"id":1,"k":"t","s":1,"n":1,"q":"Który komponent odpowiada za Routing?","o":["Kontrolery","Modele","Widoki","Middleware"],"a":3},{"id":2,"k":"t","s":1,"n":2,"q":"W składni Razor znak specjalny to:","o":["$","@","#","€"],"a":1},{"id":3,"k":"t","s":1,"n":3,"q":"Co oznacza akronim MVC?","o":["Model-View-Controller","Model-View-Component","Main Virtual Console","Microsoft Visual C#"],"a":0},{"id":4,"k":"t","s":1,"n":4,"q":"Łańcuchy lokalizacji tekstu mogą być zapisywane w plikach:","o":["JSON","GIF","RESX","HTML"],"a":2},{"id":5,"k":"t","s":1,"n":5,"q":"Aplikacje ASP.NET Core można konteneryzować:","o":["korzystając z PublishPackagera","korzystając z Packera","korzystając z Dockera","korzystając z OSPF"],"a":2},{"id":6,"k":"t","s":1,"n":6,"q":"Atrybuty walidacji w modelach:","o":["muszą być stosowane","mogą być stosowane, ale nie muszą","nie mogą być stosowane","Wszystkie z wymienionych"],"a":1},{"id":7,"k":"t","s":1,"n":7,"q":"Jakie są dwa główne tryby konfiguracji aplikacji?","o":["Alpha i Beta","Development i Production","Rapid i Slow","External i Internal"],"a":1},{"id":8,"k":"t","s":1,"n":8,"q":"LINQ","o":["pozwala na manipulację bazami danych","pozwala na manipulację kolekcjami","pozwala na manipulację XML","Wszystkie z wymienionych"],"a":3},{"id":9,"k":"t","s":1,"n":9,"q":"Typ string w C#","o":["jest mutowalny","jest niemutowalny","jest niedostępny","jest klasą typu sealed"],"a":1,"note":"Typ string jest też zapieczętowany (sealed), ale wykład podkreśla, że jest niemutowalny. Przyjęto B."},{"id":10,"k":"t","s":1,"n":10,"q":"Podejście WebAPI służy do:","o":["tworzenia REST API","tworzenia aplikacji MPA","tworzenia Async API","tworzenia kolejek MQ"],"a":0},{"id":11,"k":"t","s":1,"n":11,"q":"Metody asynchroniczne:","o":["muszą zwracać void","mogą zwracać tylko typ Promise","mogą zwracać tylko typ Task","mogą zwracać tylko typ Task lub Task<T>"],"a":3,"note":"Technicznie metody async mogą też zwracać void lub ValueTask, ale wykłady wskazują Task i Task<T>."},{"id":12,"k":"t","s":1,"n":12,"q":"Sekrety aplikacji służą do ochrony:","o":["danych użytkownika","konfiguracji aplikacji","danych PII","danych medycznych"],"a":1},{"id":13,"k":"t","s":1,"n":13,"q":"Uwierzytelnianie i autoryzacja:","o":["to to samo","to co innego","działają identycznie","nie są dostępne"],"a":1},{"id":14,"k":"t","s":1,"n":14,"q":"Biblioteka xUnit pozwala tworzyć testy:","o":["jednostkowe i integracyjne","tylko jednostkowe","tylko integracyjne","tylko wydajnościowe"],"a":0},{"id":15,"k":"t","s":1,"n":15,"q":"Czym jest middleware?","o":["warstwą do przetwarzania żądań i odpowiedzi HTTP","warstwą do obsługi baz danych","warstwą dostępu do usług gRPC","warstwą tylko do uwierzytelniania"],"a":0},{"id":16,"k":"t","s":1,"n":16,"q":"top-level statements pozwala na:","o":["uniknięcie konieczności ręcznego tworzenia klasy i metody Main()","uniknięcie dzielenia programu na warstwy","uniknięcie tworzenia testów","zwiększenie tzw. \"boilerplate\""],"a":0},{"id":17,"k":"t","s":1,"n":17,"q":"W Entity Framework Core relacje dostępne pomiędzy tabelami to:","o":["jeden do jednego","jeden do wielu","wiele do wielu","Wszystkie z wymienionych"],"a":3},{"id":18,"k":"t","s":1,"n":18,"q":"Wbudowane mechanizmy scaffolding pozwalają na:","o":["generowanie modeli","generowanie widoków","generowanie kontrolerów","Wszystkie z wymienionych"],"a":3},{"id":19,"k":"t","s":1,"n":19,"q":"Podejścia do pracy z bazą danych to:","o":["code first i database first","code first i schema first","database first i text first","code first i database last"],"a":0},{"id":20,"k":"t","s":1,"n":20,"q":"Specyfikacja OpenAPI w aplikacjach ASP.NET Core:","o":["może być generowana automatycznie","musi być generowana automatycznie","musi być tworzona ręcznie","jest wymagana"],"a":0},{"id":21,"k":"t","s":1,"n":21,"q":"Standardowy mechanizm Dependency Injection wstrzykuje zależności przez:","o":["pola","konstruktor","właściwości","prywatne składowe"],"a":1},{"id":22,"k":"t","s":1,"n":22,"q":"Które z wymienionych nie jest przykładem obiektu pośredniego?","o":["ViewModel","DTO","Model","Kontroler"],"a":3,"note":"Wykład podaje DTO i ViewModel jako obiekty pośrednie. Kontroler na pewno nim nie jest, a Model bywa encją, więc przyjęto D."},{"id":23,"k":"t","s":1,"n":23,"q":"Typy liczbowe w C#:","o":["są tylko bez znaku","są tylko ze znakiem","są tylko niecałkowite","są całkowite, niecałkowite, ze znakiem i bez znaku"],"a":3},{"id":24,"k":"t","s":1,"n":24,"q":"Tokeny JWT mogą zawierać:","o":["identyfikator tokenu","identyfikator użytkownika","czas ważności","Wszystkie z wymienionych"],"a":3},{"id":25,"k":"t","s":1,"n":25,"q":"Serwer aplikacji ASP.NET Core NIE może być uruchomiony na:","o":["Windows","Linux","macOS","iOS"],"a":3},{"id":26,"k":"t","s":1,"n":26,"q":"Klasy oznaczone jako internal:","o":["są widoczne w innych projektach","nie są widoczne w innych projektach","są zamknięte na dziedziczenie","są zamknięte na metody rozszerzające"],"a":1},{"id":27,"k":"t","s":1,"n":27,"q":"Akcje kontrolerów w podejściu ASP.NET Core MVC:","o":["to wszystkie prywatne metody kontrolera","to wszystkie klasy","to wszystkie publiczne metody kontrolera","to wszystkie publiczne metody kontrolera poza oznaczonymi [NonAction]"],"a":3},{"id":28,"k":"t","s":1,"n":28,"q":"Gdzie definiowany jest routing?","o":["W atrybutach","W metodzie UseRouting()","W metodzie MapRazorPages()","Wszystkie z wymienionych"],"a":3,"note":"Wykład pokazuje routing zarówno w atrybutach, jak i w konfiguracji middleware (UseRouting, MapControllerRoute). Przyjęto „wszystkie”."},{"id":29,"k":"t","s":1,"n":29,"q":"Testy mutacyjne służą do testowania:","o":["jednostek","UI","testów","bezpieczeństwa"],"a":2},{"id":30,"k":"t","s":1,"n":30,"q":"Inferencja typów w C#:","o":["pozwala na dedukcję typu zmiennych lokalnych","pozwala na dedukcję typu pól","pozwala na dedukcję typu właściwości","pozwala na dedukcję typu parametrów metod"],"a":0},{"id":31,"k":"t","s":1,"n":31,"q":"Mechanizm CORS:","o":["jest aktywowany w UseCors()","może mieć zdefiniowane różne polityki","jest ignorowany przez aplikację curl","Wszystkie z wymienionych"],"a":3},{"id":32,"k":"t","s":1,"n":32,"q":"Kod odpowiedzi HTTP 429 to błąd:","o":["serwera","klienta","bazy danych","nie ma takiego kodu"],"a":1},{"id":33,"k":"t","s":1,"n":33,"q":"Po co stosuje się obiekty pośrednie?","o":["Aby nie przekazywać encji do widoku","Aby móc modyfikować dane przed przekazaniem do widoku","Aby móc ukrywać dane przed przekazaniem do widoku","Wszystkie z wymienionych"],"a":3},{"id":34,"k":"t","s":1,"n":34,"q":"Dependency Injection służy do:","o":["zwiększenia zależności pomiędzy komponentami","ułatwienia testowania","zwiększenia ilości pracy dla programisty","zmniejszenia liczby zależności"],"a":1},{"id":35,"k":"t","s":1,"n":35,"q":"Mechanizm model binding:","o":["mapuje dane z żądania HTTP na obiekty","mapuje obiekty na JSON","mapuje JSON na metody","mapuje ścieżki na modele"],"a":0},{"id":36,"k":"t","s":1,"n":36,"q":"Formularze generowane z wykorzystaniem BeginForm():","o":["nie posiadają zabezpieczenia przed CSRF","posiadają zabezpieczenie przed DDoS","posiadają zabezpieczenie przed CSRF","posiadają zabezpieczenie przed SYN Flood"],"a":2,"note":"Wykład pokazuje, że formularze generowane przez tag helpery i BeginForm() mają automatyczny token antyforgery."},{"id":37,"k":"t","s":1,"n":37,"q":"Jakie jest zadanie pliku Program.cs?","o":["Odpowiada za animacje","Odpowiada za konfigurację DNS","Zawiera punkt wejścia aplikacji","Odpowiada za uruchamianie środowiska Visual Studio"],"a":2},{"id":38,"k":"t","s":1,"n":38,"q":"Do aktywacji mechanizmów uwierzytelnienia służy:","o":["UseAuthorization()","UseAuthentication()","UżyjUwierzytelnienie()","Żadne z pozostałych"],"a":1},{"id":39,"k":"t","s":1,"n":39,"q":"Do połączenia z bazą danych niezbędny jest:","o":["URL","JDBC","connection string","OMG"],"a":2},{"id":101,"k":"w","l":1,"n":40,"q":"Kto jest głównym twórcą języka C#?","o":["James Gosling","Bjarne Stroustrup","Guido van Rossum","Anders Hejlsberg"],"a":3,"p":13},{"id":102,"k":"w","l":1,"n":41,"q":"Operator `??` w C#:","o":["sprawdza, czy obiekt jest typu wartościowego","zawsze rzuca wyjątek, gdy operand jest null","zwraca lewy operand, a gdy jest on null, zwraca prawy","porównuje dwa obiekty przez referencję"],"a":2,"p":67},{"id":103,"k":"w","l":1,"n":42,"q":"Operator `?.` w C#:","o":["wywołuje składową tylko wtedy, gdy obiekt nie jest null","tworzy obiekt, jeśli jest null","rzuca wyjątek, gdy obiekt jest null","konwertuje typ na nullable"],"a":0,"p":68},{"id":104,"k":"w","l":1,"n":43,"q":"Słowo kluczowe `var` w C# można stosować:","o":["dla pól klasy","tylko dla zmiennych lokalnych","dla parametrów metod","dla wartości zwracanej z metody"],"a":1,"p":30},{"id":105,"k":"w","l":1,"n":44,"q":"Który z poniższych opisuje typ `string` w C#?","o":["mutowalny typ wartościowy","niemutowalny typ referencyjny","mutowalny typ referencyjny","niemutowalny typ wartościowy"],"a":1,"p":38},{"id":106,"k":"w","l":1,"n":45,"q":"Domyślna widoczność klasy zadeklarowanej bez modyfikatora to:","o":["`public`","`private`","`protected`","`internal`"],"a":3,"p":45},{"id":107,"k":"w","l":1,"n":46,"q":"Aby metoda klasy bazowej mogła być nadpisana w klasie pochodnej, oznacza się ją jako:","o":["`virtual`","`sealed`","`static`","`readonly`"],"a":0,"p":54},{"id":108,"k":"w","l":1,"n":47,"q":"Słowo `sealed` przy klasie:","o":["zabrania tworzenia jej instancji","czyni wszystkie metody wirtualnymi","zabrania dziedziczenia po tej klasie","ukrywa klasę przed innymi projektami"],"a":2,"p":55},{"id":109,"k":"w","l":1,"n":48,"q":"`record struct` w C# jest typem:","o":["referencyjnym","abstrakcyjnym","wartościowym","dostępnym tylko w testach"],"a":2,"p":70},{"id":110,"k":"w","l":1,"n":49,"q":"Które wersje .NET są wersjami LTS?","o":["nieparzyste","parzyste","tylko .NET Framework","każda trzecia"],"a":1,"p":78},{"id":111,"k":"w","l":1,"n":50,"q":"Kestrel to:","o":["wieloplatformowy serwer WWW wbudowany w ASP.NET Core","narzędzie do migracji baz danych","biblioteka do testów jednostkowych","system kontroli wersji"],"a":0,"p":84},{"id":112,"k":"w","l":1,"n":51,"q":"Plik `.csproj` jest:","o":["skompilowaną biblioteką","plikiem z danymi bazy","plikiem szablonu widoku","plikiem XML opisującym projekt"],"a":3,"p":90},{"id":113,"k":"w","l":1,"n":52,"q":"Plik `.sln` (solucja) służy do:","o":["przechowywania haseł aplikacji","definiowania tras routingu","publikacji obrazu Dockera","grupowania wielu projektów"],"a":3,"p":92},{"id":114,"k":"w","l":2,"n":53,"q":"Który z wymienionych NIE jest jednym z podstawowych rodzajów aplikacji ASP.NET Core?","o":["MVC","Razor Pages","Windows Forms","Blazor"],"a":2,"p":97},{"id":115,"k":"w","l":2,"n":54,"q":"Kontroler w ASP.NET Core MVC dziedziczy po klasie `Controller`, a jego nazwa:","o":["musi zaczynać się od `Api`","kończy się sufiksem `Controller`","musi być w przestrzeni `Views`","nie ma żadnych wymagań"],"a":1,"p":118},{"id":116,"k":"w","l":2,"n":55,"q":"Którą metodę kontrolera należy wykluczyć z akcji atrybutem `[NonAction]`?","o":["publiczną, która nie ma być akcją","prywatną, bo prywatne są akcjami","każdą metodę zwracającą `View()`","konstruktor kontrolera"],"a":0,"p":118},{"id":117,"k":"w","l":2,"n":56,"q":"Do czego służy `@RenderBody()` w pliku layoutu?","o":["do wstawienia treści widoku wykorzystującego layout","do renderowania nagłówków HTTP","do uruchomienia kontrolera","do wstawienia pliku CSS"],"a":0,"p":126},{"id":118,"k":"w","l":2,"n":57,"q":"Dlaczego użycie `@Html.Raw()` z danymi od użytkownika jest ryzykowne?","o":["wyłącza walidację po stronie serwera","pomija kodowanie HTML i grozi atakiem XSS","blokuje routing","usuwa token antyforgery"],"a":1,"p":132},{"id":119,"k":"w","l":2,"n":58,"q":"Które atrybuty tag helperów generują odnośnik do akcji kontrolera?","o":["`href-model` i `href-view`","`mvc-route` i `mvc-page`","`asp-controller` i `asp-action`","`data-controller` i `data-action`"],"a":2,"p":139},{"id":120,"k":"w","l":2,"n":59,"q":"Czym `ViewBag` różni się od `ViewData`?","o":["`ViewBag` działa tylko w kontrolerach API","`ViewData` jest typu dynamic, a `ViewBag` słownikiem","Niczym, to ten sam typ","`ViewBag` jest typu dynamic, a `ViewData` wymaga rzutowania wartości"],"a":3,"p":142},{"id":121,"k":"w","l":2,"n":60,"q":"Dyrektywa `@model` w widoku:","o":["importuje przestrzeń nazw","wstrzykuje usługę","definiuje layout","określa typ modelu przekazywanego do widoku"],"a":3,"p":146},{"id":122,"k":"w","l":2,"n":61,"q":"Jeśli akcja ma atrybut `[Route]`, a w `Program.cs` skonfigurowano routing konwencjonalny, to:","o":["trasa konwencjonalna ma pierwszeństwo","trasa z atrybutu ma pierwszeństwo","aplikacja nie uruchomi się","obie trasy są ignorowane"],"a":1,"p":157},{"id":123,"k":"w","l":2,"n":62,"q":"Atrybut `[HttpPost]` nad akcją oznacza, że:","o":["akcja obsługuje tylko żądania POST","akcja obsługuje tylko żądania GET","akcja nie wymaga uwierzytelnienia","akcja zwraca JSON"],"a":0,"p":160},{"id":124,"k":"w","l":2,"n":63,"q":"Atrybut `[FromBody]` przy parametrze akcji oznacza, że wartość:","o":["pochodzi z query stringa","pochodzi z nagłówka","pochodzi z ciała żądania HTTP","pochodzi z trasy"],"a":2,"p":164},{"id":125,"k":"w","l":2,"n":64,"q":"Widoki częściowe (partial views) lepiej wywoływać:","o":["synchronicznie przez `Partial`","przez `Html.Raw`","asynchronicznie przez `PartialAsync`","przez `ViewBag`"],"a":2,"p":169},{"id":126,"k":"w","l":2,"n":65,"q":"View component (komponent widoku):","o":["ma własną logikę (klasę) i jest używany jak rozbudowany fragment widoku","jest tym samym co kontroler API","jest plikiem konfiguracyjnym","działa tylko po stronie klienta"],"a":0,"p":172},{"id":127,"k":"w","l":2,"n":66,"q":"Pole typu wartościowego (np. `int`) w modelu z walidacją:","o":["jest domyślnie opcjonalne","nie podlega walidacji","musi mieć atrybut `[Optional]`","jest domyślnie traktowane jako wymagane"],"a":3,"p":174},{"id":128,"k":"w","l":2,"n":67,"q":"Ukryte pole `__RequestVerificationToken` w wygenerowanym formularzu służy do:","o":["ochrony przed atakiem XSS","ochrony przed atakiem CSRF","kompresji odpowiedzi","lokalizacji formularza"],"a":1,"p":176},{"id":129,"k":"w","l":2,"n":68,"q":"Do czego służy helper `DisplayFor`?","o":["do zapisania danych do bazy","do utworzenia nowej trasy","do wyświetlenia wartości właściwości z uwzględnieniem formatowania wynikającego z typu i atrybutów","do wstrzyknięcia usługi do widoku"],"a":2,"p":178},{"id":130,"k":"w","l":2,"n":69,"q":"Obiekty DTO i ViewModel stosuje się między innymi po to, aby:","o":["nie przekazywać encji bezpośrednio do widoku","wyłączyć walidację","przyspieszyć kompilację","zastąpić kontrolery"],"a":0,"p":183},{"id":131,"k":"w","l":2,"n":70,"q":"AutoMapper lub Mapperly służą do:","o":["generowania migracji bazy danych","automatycznego mapowania jednych obiektów na drugie (np. encja na DTO)","testowania kontrolerów","publikacji aplikacji"],"a":1,"p":187},{"id":132,"k":"w","l":3,"n":71,"q":"Dyrektywa `@page` na początku pliku `.cshtml` oznacza, że:","o":["plik jest widokiem częściowym","plik jest layoutem","plik jest kontrolerem","plik jest stroną Razor Pages obsługującą żądania"],"a":3,"p":194},{"id":133,"k":"w","l":3,"n":72,"q":"Kod strony Razor Pages umieszcza się zwykle w pliku:","o":["`.csproj`","`.cshtml.cs` (PageModel)","`.resx`","`.sln`"],"a":1,"p":195},{"id":134,"k":"w","l":3,"n":73,"q":"Metody `OnGet` i `OnPost` w PageModel:","o":["są wywoływane przy starcie aplikacji","służą do migracji bazy","są dostępne tylko w kontrolerach API","obsługują odpowiednio żądania GET i POST"],"a":3,"p":196},{"id":135,"k":"w","l":3,"n":74,"q":"Aby właściwość PageModel była wiązana także przy żądaniu GET, należy użyć:","o":["`[BindProperty(SupportsGet = true)]`","`[FromGet]`","`[BindGet]`","`[HttpGet]`"],"a":0,"p":204},{"id":136,"k":"w","l":3,"n":75,"q":"W Razor Pages do sprawdzenia, czy dane z formularza przeszły walidację, służy:","o":["`Page.IsValid`","`Request.IsValid`","`ModelState.IsValid`","`Validator.Check()`"],"a":2,"p":207},{"id":137,"k":"w","l":3,"n":76,"q":"Usługa zarejestrowana jako Transient w DI:","o":["jest tworzona na nowo przy każdym wstrzyknięciu","jest jedna dla całej aplikacji","jest jedna na żądanie HTTP","jest jedna na użytkownika"],"a":0,"p":216},{"id":138,"k":"w","l":3,"n":77,"q":"Usługa zarejestrowana jako Scoped w DI:","o":["jest tworzona przy każdym wstrzyknięciu","ma jedną instancję przez cały czas życia aplikacji","ma jedną instancję w ramach pojedynczego żądania HTTP","jest tworzona tylko w testach"],"a":2,"p":216},{"id":139,"k":"w","l":3,"n":78,"q":"Usługa zarejestrowana jako Singleton w DI:","o":["jest tworzona przy każdym wstrzyknięciu","jest tworzona raz na cały cykl życia aplikacji","jest tworzona raz na żądanie","nie może być wstrzykiwana do kontrolerów"],"a":1,"p":216},{"id":140,"k":"w","l":3,"n":79,"q":"Do wstrzyknięcia usługi bezpośrednio w widoku Razor służy dyrektywa:","o":["`@using`","`@model`","`@implements`","`@inject`"],"a":3,"p":141},{"id":141,"k":"w","l":3,"n":80,"q":"Ciąg połączenia z bazą (connection string) zwykle umieszcza się w:","o":["pliku `.sln`","widoku Razor","konfiguracji, np. `appsettings.json`","pliku layoutu"],"a":2,"p":222},{"id":142,"k":"w","l":3,"n":81,"q":"Do przechowywania sekretów (haseł, kluczy) w trakcie developmentu zamiast pliku `appsettings.json` stosuje się:","o":["user secrets (`secrets.json`)","plik `README.md`","zmienne w widoku","pliki CSS"],"a":0,"p":225},{"id":143,"k":"w","l":3,"n":82,"q":"Klasą reprezentującą sesję pracy z bazą w Entity Framework Core jest:","o":["`DbConnection`","`DbContext`","`SqlRunner`","`ModelBuilder`"],"a":1,"p":234},{"id":144,"k":"w","l":3,"n":83,"q":"Właściwość `DbSet<T>` w kontekście EF Core reprezentuje:","o":["połączenie z serwerem","migrację","transakcję","tabelę (zbiór encji typu T)"],"a":3,"p":235},{"id":145,"k":"w","l":3,"n":84,"q":"Podejście code first oznacza, że:","o":["klasy C# powstają ze schematu bazy","baza nie jest używana","schemat bazy powstaje na podstawie klas C#","schemat pisze się ręcznie w SQL"],"a":2,"p":228},{"id":146,"k":"w","l":3,"n":85,"q":"Polecenie `dotnet ef dbcontext scaffold` jest używane w podejściu:","o":["code first","database first","schema last","text first"],"a":1,"p":233},{"id":147,"k":"w","l":3,"n":86,"q":"Migracje EF Core tworzy się i stosuje poleceniami:","o":["`dotnet build` i `dotnet run`","`dotnet new` i `dotnet add`","`dotnet test` i `dotnet publish`","`dotnet ef migrations add` i `dotnet ef database update`"],"a":3,"p":248},{"id":148,"k":"w","l":3,"n":87,"q":"Metoda `Include()` w EF Core służy do:","o":["dołączenia powiązanych encji (właściwości nawigacyjnych) do wyniku zapytania","usunięcia encji z bazy","utworzenia indeksu","zatwierdzenia transakcji"],"a":0,"p":255},{"id":149,"k":"w","l":3,"n":88,"q":"Zmiany wprowadzone w encjach śledzonych przez DbContext zapisuje do bazy metoda:","o":["`Commit()`","`Flush()`","`SaveChanges()`","`Persist()`"],"a":2,"p":257},{"id":150,"k":"w","l":3,"n":89,"q":"Zapytania LINQ do kolekcji są zwykle wykonywane leniwie, co oznacza, że:","o":["zapytanie nigdy się nie wykona","zapytanie wykonuje się przy deklaracji","zapytanie działa tylko dla baz SQL","wynik jest obliczany dopiero przy enumeracji lub materializacji"],"a":3,"p":244},{"id":151,"k":"w","l":3,"n":90,"q":"Metoda `FromSqlRaw` w EF Core pozwala:","o":["wykonać własne zapytanie SQL zwracające encje","zmienić connection string","wygenerować widok","zainstalować pakiet NuGet"],"a":0,"p":260},{"id":152,"k":"w","l":3,"n":91,"q":"Dapper to:","o":["serwer WWW","lekki mikro-ORM dla .NET","biblioteka do testów mutacyjnych","framework front-endowy"],"a":1,"p":261},{"id":153,"k":"w","l":4,"n":92,"q":"REST jest:","o":["zbiorem zasad projektowania API opartym na zwykłym HTTP","biblioteką od Microsoftu","binarnym protokołem opartym na HTTP/2","formatem pliku konfiguracyjnego"],"a":0,"p":273},{"id":154,"k":"w","l":4,"n":93,"q":"Metoda HTTP PUT w podejściu REST:","o":["pobiera zasób","usuwa zasób","zapisuje przesłane dane jako nowy stan zasobu","aktualizuje tylko fragment zasobu"],"a":2,"p":274},{"id":155,"k":"w","l":4,"n":94,"q":"Metoda HTTP PATCH służy do:","o":["usunięcia zasobu","aktualizacji części danych zasobu","pobrania zasobu","utworzenia kolekcji"],"a":1,"p":274},{"id":156,"k":"w","l":4,"n":95,"q":"Po utworzeniu zasobu żądaniem POST serwer typowo zwraca kod:","o":["404 Not Found","301 Moved Permanently","503 Service Unavailable","201 Created"],"a":3,"p":275},{"id":157,"k":"w","l":4,"n":96,"q":"Kod 401 Unauthorized oznacza w praktyce, że:","o":["zasób nie istnieje","serwer jest przeciążony","metoda nie jest dozwolona","żądanie nie zostało uwierzytelnione"],"a":3,"p":275},{"id":158,"k":"w","l":4,"n":97,"q":"Kod 403 Forbidden oznacza, że:","o":["zasób został przeniesiony","serwer wewnętrznie zawiódł","użytkownik jest rozpoznany, ale nie ma uprawnień do zasobu","żądanie jest niepoprawne składniowo"],"a":2,"p":275},{"id":159,"k":"w","l":4,"n":98,"q":"Kod 503 Service Unavailable jest błędem:","o":["po stronie serwera","po stronie klienta","po stronie bazy danych","DNS"],"a":0,"p":275},{"id":160,"k":"w","l":4,"n":99,"q":"Podejście RPC, w odróżnieniu od REST, koncentruje się na:","o":["zasobach i URL-ach","akcjach (wywoływaniu operacji), a nie zasobach","wyłącznie XML","statycznych plikach"],"a":1,"p":276},{"id":161,"k":"w","l":4,"n":100,"q":"W WebAPI obiekty z JSON są zwykle mapowane na:","o":["widoki Razor","pliki RESX","migracje","obiekty DTO"],"a":3,"p":279},{"id":162,"k":"w","l":4,"n":101,"q":"Kontrolery WebAPI dziedziczą po `ControllerBase` i mają atrybut:","o":["`[WebController]`","`[ApiController]`","`[Rest]`","`[Service]`"],"a":1,"p":283},{"id":163,"k":"w","l":4,"n":102,"q":"Minimal APIs w ASP.NET Core:","o":["wymagają klas kontrolerów","działają tylko z Blazorem","pozwalają definiować endpointy bez kontrolerów, np. przez `MapGet`","nie obsługują DI"],"a":2,"p":288},{"id":164,"k":"w","l":4,"n":103,"q":"Projekt WebAPI w porównaniu z MVC nie zawiera folderu:","o":["`Views/`","`Controllers/`","`Models/`","`Properties/`"],"a":0,"p":282},{"id":165,"k":"w","l":4,"n":104,"q":"Specyfikacja OpenAPI:","o":["opisuje dostępne zasoby i operacje API","szyfruje komunikację","zastępuje HTTP","służy do mapowania obiektów"],"a":0,"p":293},{"id":166,"k":"w","l":4,"n":105,"q":"Token JWT składa się między innymi z:","o":["wyłącznie loginu i hasła","adresu IP i portu","kodu HTML","nagłówka, danych (claims) i podpisu"],"a":3,"p":305},{"id":167,"k":"w","l":4,"n":106,"q":"JWT przesyła się w żądaniu zwykle w nagłówku:","o":["`Content-Type: jwt`","`Authorization: Bearer <token>`","`Accept: token`","`Cookie-Token`"],"a":1,"p":306},{"id":168,"k":"w","l":4,"n":107,"q":"Kolejność middleware w potoku jest taka, że:","o":["`UseAuthorization()` powinno być przed `UseAuthentication()`","kolejność nie ma znaczenia","`UseAuthentication()` powinno być przed `UseAuthorization()`","oba muszą być wywołane w jednej linii"],"a":2,"p":312},{"id":169,"k":"w","l":4,"n":108,"q":"gRPC korzysta z:","o":["XML i SMTP","JSON i FTP","HTML i WebSocket","Protocol Buffers i HTTP/2"],"a":3,"p":314},{"id":170,"k":"w","l":4,"n":109,"q":"Wersjonowanie API jest potrzebne, ponieważ:","o":["HTTP wymaga numeru wersji","JSON nie działa bez wersji","zmiana API może spowodować, że aplikacje klienckie przestaną działać","przeglądarka tego wymaga"],"a":2,"p":322},{"id":171,"k":"w","l":4,"n":110,"q":"Rate limiting w odpowiedzi na przekroczenie limitu zwykle zwraca kod:","o":["429 Too Many Requests","200 OK","404 Not Found","201 Created"],"a":0,"p":324},{"id":172,"k":"w","l":4,"n":111,"q":"Mechanizm CORS służy do:","o":["szyfrowania haseł","kontrolowania, które domeny mogą wysyłać żądania do API z przeglądarki","kompresji odpowiedzi","wersjonowania API"],"a":1,"p":327},{"id":173,"k":"w","l":4,"n":112,"q":"Zasada same-origin policy w przeglądarce:","o":["zabrania używania HTTPS","wymusza JSON w odpowiedziach","domyślnie blokuje żądania do innej domeny, jeśli CORS tego nie dopuszcza","działa tylko w aplikacjach mobilnych"],"a":2,"p":327},{"id":174,"k":"w","l":4,"n":113,"q":"Middleware w ASP.NET Core to:","o":["klasy encji","pliki widoków","migracje bazy danych","komponenty wchodzące w potok żądania i odpowiedzi i wykonujące się jeden po drugim"],"a":3,"p":332},{"id":175,"k":"w","l":5,"n":114,"q":"Hasła w ASP.NET Core Identity są przechowywane jako:","o":["zwykły tekst","hash (PBKDF2)","zaszyfrowany plik XML","wartość Base64 bez hasha"],"a":1,"p":346},{"id":176,"k":"w","l":5,"n":115,"q":"Aby dodać własne pola do użytkownika Identity, należy:","o":["utworzyć klasę dziedziczącą po `IdentityUser`","edytować pliki systemowe .NET","zmienić `Program.cs` na `Startup.cs`","użyć `ViewBag`"],"a":0,"p":347},{"id":177,"k":"w","l":5,"n":116,"q":"Atrybut `[PersonalData]` przy właściwości użytkownika powoduje, że:","o":["dane są szyfrowane algorytmem RSA","dane są usuwane przy usunięciu konta i można je pobrać (zgodność z GDPR)","dane są niewidoczne dla administratora","dane są zapisywane tylko w cache"],"a":1,"p":348},{"id":178,"k":"w","l":5,"n":117,"q":"Klasa `UserManager` służy do:","o":["zarządzania tokenami CSRF","migracji bazy","wykonywania operacji na użytkownikach Identity","renderowania widoków"],"a":2,"p":351},{"id":179,"k":"w","l":5,"n":118,"q":"Atrybut `[Authorize]` nałożony na akcję oznacza, że:","o":["dostęp mają tylko uwierzytelnieni użytkownicy","akcja jest dostępna dla wszystkich","akcja jest ukryta w Swaggerze","akcja jest wykonywana asynchronicznie"],"a":0,"p":353},{"id":180,"k":"w","l":5,"n":119,"q":"Atrybut `[AllowAnonymous]` na akcji:","o":["blokuje dostęp wszystkim","włącza HTTPS","wyłącza CORS","wyłącza wymóg uwierzytelnienia dla tej akcji"],"a":3,"p":353},{"id":181,"k":"w","l":5,"n":120,"q":"Poprawny zapis ograniczenia dostępu do roli Administrator to:","o":["`[Authorize(Roles = \"Administrator\")]`","`[Role(\"Administrator\")]`","`[AllowRole(\"Administrator\")]`","`[Admin]`"],"a":0,"p":357},{"id":182,"k":"w","l":5,"n":121,"q":"W kontekście Identity role są:","o":["tym samym co hasła","niezależne od claims i nie można ich łączyć z claims","dostępne tylko w WebAPI","jednym z rodzajów claims"],"a":3,"p":355},{"id":183,"k":"w","l":5,"n":122,"q":"Polityki autoryzacji (policies) rejestruje się w:","o":["`UseStaticFiles()`","`AddAuthorization()` w `Program.cs`","`AddControllers()` w widoku","`appsettings.json` bez kodu"],"a":1,"p":360},{"id":184,"k":"w","l":5,"n":123,"q":"Politykę autoryzacji zastosowaną na akcji wskazuje się zapisem:","o":["`[Policy(\"EmployeeOnly\")]`","`[Use(\"EmployeeOnly\")]`","`[Authorize(Policy = \"EmployeeOnly\")]`","`[Roles(\"EmployeeOnly\")]`"],"a":2,"p":361},{"id":185,"k":"w","l":5,"n":124,"q":"Bardziej złożone reguły polityk implementuje się w klasach dziedziczących po:","o":["`ControllerBase`","`DbContext`","`AuthorizationHandler<T>`","`PageModel`"],"a":2,"p":360},{"id":186,"k":"w","l":5,"n":125,"q":"Do sprawdzenia uprawnień wewnątrz widoku Razor wstrzykuje się:","o":["`IMapper`","`ILogger`","`IWebHostEnvironment`","`IAuthorizationService`"],"a":3,"p":365},{"id":187,"k":"w","l":5,"n":126,"q":"MFA (uwierzytelnianie wieloskładnikowe) oznacza, że poza loginem i hasłem wymagany jest:","o":["dodatkowy element, np. kod TOTP","wyłącznie drugi login","adres IP","certyfikat SSL serwera"],"a":0,"p":367},{"id":188,"k":"w","l":5,"n":127,"q":"TOTP to:","o":["protokół szyfrowania SSL","jednorazowe hasło generowane w oparciu o czas","format tokenu JWT","wzorzec projektowy"],"a":1,"p":367},{"id":189,"k":"w","l":5,"n":128,"q":"WebAuthn (FIDO2) umożliwia między innymi:","o":["tylko logowanie przez Facebooka","wyłącznie szyfrowanie bazy","logowanie bez hasła (passkeys) i użycie kluczy sprzętowych","tylko CORS"],"a":2,"p":370},{"id":190,"k":"w","l":5,"n":129,"q":"IdentityServer w wersji 4 i nowszych:","o":["jest częścią bibliotek standardowych .NET","został włączony jako domyślny mechanizm do biblioteki standardowej .NET","działa tylko lokalnie","zmienił licencję na komercyjną (dla większych firm)"],"a":3,"p":373},{"id":191,"k":"w","l":5,"n":130,"q":"Zewnętrznych dostawców uwierzytelniania (np. Google) dodaje się przez:","o":["`AddAuthentication().AddGoogle(...)`","`AddCors().AddGoogle()`","`UseHttps().AddGoogle()`","`AddDbContext().AddGoogle()`"],"a":0,"p":372},{"id":192,"k":"w","l":5,"n":131,"q":"Tokeny generowane przez domyślne Identity API (`MapIdentityApi`):","o":["są zawsze tokenami JWT","nie są tokenami JWT","to zwykłe ciasteczka sesji PHP","to certyfikaty X.509"],"a":1,"p":377},{"id":193,"k":"w","l":5,"n":132,"q":"Middleware `UseHsts()` powoduje, że:","o":["serwer kompresuje odpowiedzi","serwer przekierowuje na HTTP","przeglądarka ma komunikować się z serwerem tylko przez HTTPS","włączane jest logowanie żądań"],"a":2,"p":383},{"id":194,"k":"w","l":5,"n":133,"q":"Polecenie `dotnet dev-certs https --trust`:","o":["tworzy certyfikat deweloperski HTTPS i oznacza go jako zaufany","publikuje aplikację w Azure","tworzy migrację EF","uruchamia testy"],"a":0,"p":383},{"id":195,"k":"w","l":5,"n":134,"q":"Atak CSRF polega na tym, że:","o":["napastnik wstrzykuje zapytania SQL","napastnik przepełnia sieć ruchem","napastnik łamie hasło metodą brute-force","obca strona wykorzystuje istniejącą sesję użytkownika do wysłania żądania"],"a":3,"p":384},{"id":196,"k":"w","l":5,"n":135,"q":"Atak XSS polega na:","o":["przejęciu certyfikatu serwera","umieszczeniu skryptu JavaScript, który wykonają inni użytkownicy","zalewaniu serwera pakietami SYN","kradzieży pliku bazy danych"],"a":1,"p":386},{"id":197,"k":"w","l":5,"n":136,"q":"Silnik Razor domyślnie chroni przed XSS, ponieważ:","o":["koduje znaki specjalne HTML, np. `<` na `&lt;`","blokuje wszystkie skrypty JavaScript","wyłącza cookies","szyfruje całą stronę"],"a":0,"p":386},{"id":198,"k":"w","l":6,"n":137,"q":"Testy jednostkowe powinny być:","o":["wolne i zależne od bazy","wykonywane wyłącznie ręcznie","uruchamiane tylko na produkcji","szybkie, powtarzalne i wykonywane w izolacji"],"a":3,"p":390},{"id":199,"k":"w","l":6,"n":138,"q":"Testy integracyjne różnią się od jednostkowych tym, że:","o":["sprawdzają tylko jedną funkcję w izolacji","nie wymagają żadnego kodu","sprawdzają współpracę kilku jednostek i zewnętrznych zależności","służą tylko do testów UI"],"a":2,"p":391},{"id":200,"k":"w","l":6,"n":139,"q":"Które z poniższych są bibliotekami do pisania testów w .NET?","o":["Moq, Bogus i Polly","xUnit, NUnit i MSTest","Serilog, Seq i Hangfire","Dapper, Quartz i HTMX"],"a":1,"p":392},{"id":201,"k":"w","l":6,"n":140,"q":"Biblioteka Moq służy do:","o":["generowania raportów pokrycia","testów obciążeniowych","tworzenia zaślepek (mocków) zależności","testów mutacyjnych"],"a":2,"p":392},{"id":202,"k":"w","l":6,"n":141,"q":"Projekt testowy zwykle ma nazwę z przyrostkiem:","o":["`.Debug`","`.Test`","`.Model`","`.Web`"],"a":1,"p":393},{"id":203,"k":"w","l":6,"n":142,"q":"Aby projekt testowy widział typy `internal` projektu głównego, w `.csproj` stosuje się:","o":["`InternalsVisibleTo`","`PublicInternals`","`ExposeAll`","`TestAccess`"],"a":0,"p":395},{"id":204,"k":"w","l":6,"n":143,"q":"Aby klasa `Program` (top-level statements) była widoczna dla testów integracyjnych, należy zadeklarować:","o":["`static class Program`","`sealed class Program`","`abstract class Program`","`public partial class Program { }`"],"a":3,"p":396},{"id":205,"k":"w","l":6,"n":144,"q":"W xUnit metodę testową oznacza się atrybutem:","o":["`[Fact]`","`[Test]`","`[TestMethod]`","`[Case]`"],"a":0,"p":400},{"id":206,"k":"w","l":6,"n":145,"q":"Test sparametryzowany w xUnit zapisuje się z użyciem:","o":["`[Fact]` i `[Params]`","`[Theory]` i `[InlineData]`","`[Loop]` i `[Data]`","`[Repeat]` i `[Input]`"],"a":1,"p":402},{"id":207,"k":"w","l":6,"n":146,"q":"Biblioteka Moq najlepiej działa:","o":["wyłącznie z klasami sealed","tylko z metodami statycznymi","z interfejsami lub metodami wirtualnymi","tylko z klasami prywatnymi"],"a":2,"p":404},{"id":208,"k":"w","l":6,"n":147,"q":"W testach jednostkowych kontrolera:","o":["wymagana jest prawdziwa baza SQL","trzeba uruchamiać serwer Kestrel","zawsze używa się przeglądarki","zależności (np. repozytorium) zastępuje się mockami"],"a":3,"p":405},{"id":209,"k":"w","l":6,"n":148,"q":"W Razor Pages dla ułatwienia testów dobrze jest, aby metody zwracały:","o":["`IActionResult`","`void`","`string`","`object`"],"a":0,"p":405},{"id":210,"k":"w","l":6,"n":149,"q":"Klasa `WebApplicationFactory<Program>` służy do:","o":["generowania migracji","tworzenia mocków","publikacji obrazu Dockera","uruchomienia testowej instancji aplikacji i uzyskania klienta HTTP"],"a":3,"p":410},{"id":211,"k":"w","l":6,"n":150,"q":"W testach integracyjnych `DbContext` często podmienia się na:","o":["bazę produkcyjną","plik tekstowy","bazę działającą tylko w pamięci (InMemory)","pamięć podręczną przeglądarki"],"a":2,"p":413},{"id":212,"k":"w","l":6,"n":151,"q":"`IClassFixture<T>` w xUnit powoduje, że:","o":["każdy test dostaje nową instancję T","instancja T jest tworzona raz i współdzielona przez testy w klasie","testy uruchamiają się równolegle w chmurze","testy są pomijane"],"a":1,"p":415},{"id":213,"k":"w","l":6,"n":152,"q":"Do parsowania zwracanego HTML w testach można użyć:","o":["AngleSharp lub HtmlAgilityPack","Moq lub Stryker","Polly lub Seq","Dapper lub Hangfire"],"a":0,"p":418},{"id":214,"k":"w","l":6,"n":153,"q":"Biblioteka Bogus służy do:","o":["testów mutacyjnych","pomiaru pokrycia kodu","testów obciążeniowych","generowania fikcyjnych danych testowych"],"a":3,"p":423},{"id":215,"k":"w","l":6,"n":154,"q":"FluentAssertions pozwala na:","o":["uruchamianie testów w chmurze","zapisywanie asercji w składni zbliżonej do języka naturalnego","mockowanie interfejsów","generowanie raportów HTML"],"a":1,"p":425},{"id":216,"k":"w","l":6,"n":155,"q":"W testach mutacyjnych „zabity” mutant oznacza, że:","o":["testy przeszły mimo błędu w kodzie","kod się nie skompilował","testy wykryły wprowadzony błąd (zakończyły się niepowodzeniem)","aplikacja została zatrzymana"],"a":2,"p":427},{"id":217,"k":"w","l":6,"n":156,"q":"Mutant, który „przeżył”, wskazuje na:","o":["poprawny kod produkcyjny","błąd kompilatora","zbyt szybkie testy","słabość testów, bo nie wykryły błędu"],"a":3,"p":427},{"id":218,"k":"w","l":6,"n":157,"q":"Stryker.NET to narzędzie do:","o":["testów mutacyjnych","testów obciążeniowych","mockowania","lokalizacji"],"a":0,"p":429},{"id":219,"k":"w","l":6,"n":158,"q":"Pokrycie kodu testami (code coverage) w .NET można liczyć za pomocą:","o":["`Stryker`","`Moq`","`coverlet`","`Polly`"],"a":2,"p":431},{"id":220,"k":"w","l":6,"n":159,"q":"ReportGenerator służy do:","o":["tworzenia mocków","generowania raportów HTML z danych o pokryciu kodu","pisania testów jednostkowych","wdrażania aplikacji"],"a":1,"p":434},{"id":221,"k":"w","l":6,"n":160,"q":"Testy przeciążeniowe (stress tests) sprawdzają:","o":["tylko poprawność wyników funkcji","wyłącznie wygląd UI","zgodność z GDPR","zachowanie aplikacji w ekstremalnych warunkach i powrót do normalnej pracy"],"a":3,"p":437},{"id":222,"k":"w","l":6,"n":161,"q":"Które z poniższych jest narzędziem do testów wydajnościowych?","o":["Stryker","Apache JMeter","Bogus","Moq"],"a":1,"p":439},{"id":223,"k":"w","l":6,"n":162,"q":"Selenium i Cypress są narzędziami do testów:","o":["end-to-end","jednostkowych","mutacyjnych","pokrycia kodu"],"a":0,"p":441},{"id":224,"k":"w","l":7,"n":163,"q":"Skrót i18n oznacza:","o":["integration","interface","internationalization (globalizację)","indexing"],"a":2,"p":445},{"id":225,"k":"w","l":7,"n":164,"q":"Skrót l10n oznacza:","o":["localization (lokalizację)","logging","linking","layering"],"a":0,"p":446},{"id":226,"k":"w","l":7,"n":165,"q":"Lokalizacja to proces:","o":["przygotowania aplikacji do działania w wielu językach","kompilacji do kodu natywnego","zabezpieczania aplikacji","dostosowania aplikacji do konkretnego języka i kultury"],"a":3,"p":445},{"id":227,"k":"w","l":7,"n":166,"q":"Zasoby tekstowe w ASP.NET Core zapisuje się w plikach:","o":["JPG","RESX","DLL","SLN"],"a":1,"p":447},{"id":228,"k":"w","l":7,"n":167,"q":"Plik zasobów dla kultury francuskiej ma nazwę w postaci:","o":["`AppResources_fr.cs`","`fr.AppResources.dll`","`AppResources.fr.resx`","`AppResources(fr).json`"],"a":2,"p":449},{"id":229,"k":"w","l":7,"n":168,"q":"Kultury są oznaczane zgodnie ze standardem:","o":["IETF BCP 47 (np. `en`, `pl-PL`)","ISO 9001","RFC 2616","PKCS#7"],"a":0,"p":448},{"id":230,"k":"w","l":7,"n":169,"q":"Gdy aplikacja nie obsługuje `es-MX`, ale obsługuje `es`, to:","o":["wystąpi błąd 500","zostanie użyta zawsze `en-US`","zostanie użyta kultura systemowa serwera","nastąpi fallback do kultury ogólnej `es`"],"a":3,"p":452},{"id":231,"k":"w","l":7,"n":170,"q":"Jeżeli obsługiwane jest `en-US`, a żądane `en-GB`, to:","o":["użyta zostanie `en-US`","nie ma fallbacku między kulturami szczegółowymi i użyta zostanie kultura domyślna","użyta zostanie `en`","aplikacja zwróci 404"],"a":1,"p":452},{"id":232,"k":"w","l":7,"n":171,"q":"Parametr `ui-culture` określa:","o":["format dat i liczb","strefę czasową","który plik językowy zostanie użyty (język wyświetlania)","rodzaj kodowania pliku"],"a":2,"p":453},{"id":233,"k":"w","l":7,"n":172,"q":"Parametr `culture` określa:","o":["język plików RESX","adres serwera","formatowanie dat, czasu, liczb i waluty","wersję .NET"],"a":2,"p":453},{"id":234,"k":"w","l":7,"n":173,"q":"Do pobierania tekstów zlokalizowanych w kontrolerze służy:","o":["`IViewLocalizer`","`IMapper`","`IMemoryCache`","`IStringLocalizer`"],"a":3,"p":454},{"id":235,"k":"w","l":7,"n":174,"q":"W widoku Razor teksty zlokalizowane pobiera się przez:","o":["`IHostedService`","`IViewLocalizer`","`IHealthCheck`","`IJob`"],"a":1,"p":458},{"id":236,"k":"w","l":7,"n":175,"q":"Aby włączyć lokalizację w `Program.cs`, należy między innymi wywołać:","o":["`AddLocalization()` oraz `UseRequestLocalization()`","`AddCors()` oraz `UseCors()`","`AddIdentity()` oraz `UseHsts()`","`AddSignalR()` oraz `MapHub()`"],"a":0,"p":450},{"id":237,"k":"w","l":7,"n":176,"q":"Standardowo dostępne providery kultury żądania to:","o":["Session, JWT i Header-Token","QueryString, Cookie i nagłówek Accept-Language","Registry, File i Env","Kerberos, NTLM i Basic"],"a":1,"p":465},{"id":238,"k":"w","l":7,"n":177,"q":"`AcceptLanguageHeaderRequestCultureProvider` wybiera kulturę na podstawie:","o":["parametru w adresie URL","ciasteczka","ustawień serwera","nagłówka HTTP wysyłanego przez przeglądarkę"],"a":3,"p":465},{"id":239,"k":"w","l":7,"n":178,"q":"Pliki RESX muszą mieć akcję budowania ustawioną na:","o":["Content","None","Embedded Resource","Compile"],"a":2,"p":473},{"id":240,"k":"w","l":7,"n":179,"q":"W jQuery Validation problem z przecinkiem dziesiętnym polega na tym, że:","o":["domyślnie nie przyjmuje liczb z przecinkiem zamiast kropki","nie przyjmuje liczb całkowitych","nie waliduje pustych pól","działa tylko dla kultury en-US w nagłówkach"],"a":0,"p":468},{"id":241,"k":"w","l":7,"n":180,"q":"W odróżnieniu od RESX, pliki PO (Portable Object):","o":["obsługują pluralizację i nie są kompilowane","są binarne i wymagają kompilacji","nie nadają się do tłumaczeń","działają tylko w Blazorze"],"a":0,"p":474},{"id":242,"k":"w","l":7,"n":181,"q":"`CultureInfo.InvariantCulture` pozwala:","o":["zawsze stosować przecinek","użyć kultury użytkownika","zawsze stosować kropkę jako separator dziesiętny","wyłączyć tłumaczenia"],"a":2,"p":477},{"id":243,"k":"w","l":7,"n":182,"q":"Dobrą praktyką lokalizacji jest:","o":["wbudowywanie tekstów w obrazki","używanie tego samego tekstu w różnych kontekstach","zakładanie, że język zależy od kraju","oddzielenie łańcuchów tekstowych od interfejsu i unikanie hardcodowanych tekstów"],"a":3,"p":480},{"id":244,"k":"w","l":7,"n":183,"q":"Humanizer to biblioteka do:","o":["testów mutacyjnych","przekształcania łańcuchów, liczb i dat na formę „ludzką”","pomiaru wydajności","obsługi SignalR"],"a":1,"p":475},{"id":245,"k":"w","l":8,"n":184,"q":"Polecenie `dotnet publish`:","o":["tworzy nowy projekt","generuje pliki aplikacji gotowe do wdrożenia","uruchamia testy","dodaje pakiet NuGet"],"a":1,"p":489},{"id":246,"k":"w","l":8,"n":185,"q":"Wdrożenie self-contained oznacza, że:","o":["aplikacja nie wymaga plików konfiguracyjnych","aplikacja działa bez systemu operacyjnego","środowisko uruchomieniowe jest dołączone do aplikacji","kod jest wysyłany do klienta"],"a":2,"p":490},{"id":247,"k":"w","l":8,"n":186,"q":"Przy wdrożeniu self-contained trzeba ustalić:","o":["platformę docelową (system i architekturę procesora)","tylko nazwę projektu","wyłącznie wersję przeglądarki","adres bazy danych"],"a":0,"p":490},{"id":248,"k":"w","l":8,"n":187,"q":"Docker pod Linuksem:","o":["uruchamia pełną maszynę wirtualną z własnym jądrem","działa tylko w Azure","wymaga Visual Studio","współdzieli jądro systemu i dokłada tylko niezbędne elementy"],"a":3,"p":495},{"id":249,"k":"w","l":8,"n":188,"q":"Obraz kontenera budowany jest na podstawie pliku:","o":["`docker.json`","`Dockerfile`","`Program.cs`","`launch.sln`"],"a":1,"p":496},{"id":250,"k":"w","l":8,"n":189,"q":"Dockerfile generowany dla ASP.NET Core jest wieloetapowy, co:","o":["wyłącza możliwość debugowania","wymaga kilku serwerów","zwiększa rozmiar obrazu","przyspiesza kolejne budowania dzięki cache warstw i zmniejsza obraz końcowy"],"a":3,"p":497},{"id":251,"k":"w","l":8,"n":190,"q":"Od .NET 7 obrazy kontenerów można tworzyć bezpośrednio:","o":["poleceniem `dotnet publish`","poleceniem `dotnet watch`","poleceniem `dotnet clean`","poleceniem `dotnet add`"],"a":0,"p":496},{"id":252,"k":"w","l":8,"n":191,"q":"Nowe obrazy .NET od wersji 8 domyślnie:","o":["działają jako root na porcie 80","nie obsługują HTTPS","uruchamiają aplikację nie jako root i nasłuchują na porcie 8080","wymagają Windows"],"a":2,"p":500},{"id":253,"k":"w","l":8,"n":192,"q":"Obrazy „chiseled” (distroless) charakteryzują się tym, że:","o":["nie zawierają menedżera pakietów ani shella","zawierają pełny pakiet narzędzi deweloperskich","działają tylko w Azure","są większe od standardowych"],"a":0,"p":500},{"id":254,"k":"w","l":8,"n":193,"q":"Healthchecks w ASP.NET Core aktywuje się przez:","o":["`AddHealth()` i `UseHealth()`","`AddHealthChecks()` i `MapHealthChecks(\"/healthz\")`","`AddLogging()` i `MapLogs()`","`AddMonitor()` i `MapPing()`"],"a":1,"p":502},{"id":255,"k":"w","l":8,"n":194,"q":"Własne sprawdzenie „zdrowia” aplikacji implementuje się przez interfejs:","o":["`IJob`","`IHostedService`","`ILogger`","`IHealthCheck`"],"a":3,"p":505},{"id":256,"k":"w","l":8,"n":195,"q":"Domyślnie aplikacje ASP.NET Core logują przy użyciu:","o":["wyłącznie plików tekstowych w systemie","Seq","Microsoft.Extensions.Logging i `ILogger`","Application Insights bez konfiguracji"],"a":2,"p":507},{"id":257,"k":"w","l":8,"n":196,"q":"Domyślnym odbiorcą logów jest konsola, co:","o":["dobrze sprawdza się w systemach skonteneryzowanych","uniemożliwia użycie Dockera","wymaga bazy danych","blokuje HTTPS"],"a":0,"p":507},{"id":258,"k":"w","l":8,"n":197,"q":"Middleware `UseHttpLogging()` zapisuje informacje o:","o":["zapytaniach SQL","żądaniach i odpowiedziach HTTP","zdarzeniach systemu operacyjnego","migracjach"],"a":1,"p":510},{"id":259,"k":"w","l":8,"n":198,"q":"Logowanie HTTP trzeba stosować ostrożnie, bo:","o":["wyłącza HTTPS","blokuje routing","może ujawniać dane użytkowników i obniżać wydajność","zmienia numer wersji aplikacji"],"a":2,"p":510},{"id":260,"k":"w","l":8,"n":199,"q":"Application Insights to rozwiązanie do:","o":["testów mutacyjnych","lokalizacji aplikacji","generowania kodu","telemetrii i monitorowania aplikacji w Azure"],"a":3,"p":513},{"id":261,"k":"w","l":8,"n":200,"q":"Seq to narzędzie do:","o":["budowania obrazów Docker","testów jednostkowych","mapowania obiektów","przeszukiwania i analizy logów strukturalnych"],"a":3,"p":515},{"id":262,"k":"w","l":8,"n":201,"q":"Profilowanie aplikacji odpowiada na pytanie:","o":["gdzie są wąskie gardła wydajności","jakie są wymagania biznesowe","jak działa routing","czy kod jest poprawnie sformatowany"],"a":0,"p":517},{"id":263,"k":"w","l":8,"n":202,"q":"MiniProfiler to biblioteka do:","o":["testów mutacyjnych","śledzenia wydajności metod i elementów żądania HTTP","generowania DTO","lokalizacji"],"a":1,"p":520},{"id":264,"k":"w","l":8,"n":203,"q":"`IDistributedCache` pozwala na:","o":["cache tylko w pamięci jednego procesu","zapis haseł","współdzielenie cache między serwerami aplikacji (np. przez Redis)","szyfrowanie ruchu"],"a":2,"p":524},{"id":265,"k":"w","l":8,"n":204,"q":"Atrybut `[ResponseCache]` na akcji:","o":["włącza Redis","steruje nagłówkiem Cache-Control i cache w przeglądarce","zapisuje logi","szyfruje odpowiedź"],"a":1,"p":525},{"id":266,"k":"w","l":8,"n":205,"q":"Feature flags (flagi funkcji) pozwalają:","o":["włączać i wyłączać funkcje bez ponownego wdrażania aplikacji","zmieniać wersję .NET w locie","blokować HTTPS","zmieniać nazwę projektu"],"a":0,"p":527},{"id":267,"k":"w","l":8,"n":206,"q":"Feature flags są często wykorzystywane do:","o":["szyfrowania haseł","publikacji w Dockerze","testów A/B i stopniowego wdrażania funkcji","testów jednostkowych"],"a":2,"p":528},{"id":268,"k":"w","l":8,"n":207,"q":"Atrybut `[FeatureGate]` pochodzi z biblioteki:","o":["Polly","Hangfire","Moq","Microsoft.FeatureManagement"],"a":3,"p":533},{"id":269,"k":"w","l":8,"n":208,"q":"Middleware `UseRateLimiter()` musi być wywołane:","o":["po `UseRouting()`","przed `UseRouting()`","wyłącznie w testach","w pliku `.csproj`"],"a":0,"p":535},{"id":270,"k":"w","l":9,"n":209,"q":"Mikroserwisy to:","o":["jeden duży monolit","bibliotekę do testów","małe, niezależnie wdrażane i luźno powiązane usługi","typ bazy danych"],"a":2,"p":539},{"id":271,"k":"w","l":9,"n":210,"q":"Zaletą mikroserwisów jest to, że:","o":["testowanie jest zawsze prostsze","wymagają jednej technologii","nie wymagają sieci","można je skalować niezależnie"],"a":3,"p":540},{"id":272,"k":"w","l":9,"n":211,"q":"Wadą mikroserwisów jest:","o":["brak możliwości skalowania","trudniejsze testowanie i wdrażanie oraz opóźnienia sieci","konieczność użycia jednej bazy","brak API"],"a":1,"p":541},{"id":273,"k":"w","l":9,"n":212,"q":"Polly to biblioteka do:","o":["testów mutacyjnych","lokalizacji","generowania widoków","zapewniania odporności (np. retry, circuit breaker, timeout)"],"a":3,"p":542},{"id":274,"k":"w","l":9,"n":213,"q":"Strategia Retry w Polly polega na:","o":["wyłączeniu usługi","ponawianiu nieudanej operacji","szyfrowaniu danych","logowaniu błędów do pliku"],"a":1,"p":543},{"id":275,"k":"w","l":9,"n":214,"q":"Circuit breaker w Polly:","o":["przerywa wywołania, gdy usługa często zawodzi (stop, jeśli boli)","zawsze ponawia próby bez ograniczeń","ogranicza liczbę żądań klienta","dodaje opóźnienie"],"a":0,"p":543},{"id":276,"k":"w","l":9,"n":215,"q":"Strategia Fallback w Polly oznacza:","o":["ponowienie operacji","ograniczenie liczby żądań","wykonanie akcji zastępczej po awarii (łagodna degradacja)","równoległe wysłanie wielu żądań"],"a":2,"p":543},{"id":277,"k":"w","l":9,"n":216,"q":"Narzędzie Simmy służy do:","o":["budowania obrazów Docker","lokalizacji aplikacji","generowania danych testowych","chaos engineering – wstrzykiwania błędów i opóźnień"],"a":3,"p":547},{"id":278,"k":"w","l":9,"n":217,"q":"W architekturze zdarzeniowej zamiast wywoływać metodę innej usługi:","o":["publikuje się zdarzenie, a zainteresowane systemy je nasłuchują","kopiuje się kod do obu usług","używa się wspólnej tabeli","wymusza się synchroniczne wywołania"],"a":0,"p":548},{"id":279,"k":"w","l":9,"n":218,"q":"Message Bus w odróżnieniu od Message Queue:","o":["dostarcza wiadomość tylko jednemu odbiorcy (1:1)","zawsze usuwa wiadomość po publikacji","dostarcza tę samą wiadomość do wszystkich subskrybentów tematu (1:N)","działa tylko w jednym procesie"],"a":2,"p":550},{"id":280,"k":"w","l":9,"n":219,"q":"Kolejka wiadomości (Message Queue) działa zwykle na zasadzie:","o":["1:N bez usuwania","1:1 i FIFO, a odebrana wiadomość jest usuwana","LIFO bez ograniczeń","losowej dostawy do wszystkich"],"a":1,"p":550},{"id":281,"k":"w","l":9,"n":220,"q":"Zadania w tle w ASP.NET Core można zaimplementować przez interfejs:","o":["`IHealthCheck`","`IStringLocalizer`","`IHostedService`","`IMapper`"],"a":2,"p":556},{"id":282,"k":"w","l":9,"n":221,"q":"`IHostedService` udostępnia metody:","o":["`StartAsync` i `StopAsync`","`Run` i `Halt`","`Init` i `Dispose` wyłącznie","`OnGet` i `OnPost`"],"a":0,"p":556},{"id":283,"k":"w","l":9,"n":222,"q":"Hosted service rejestruje się przez:","o":["`services.AddJob<T>()`","`services.AddHostedService<T>()`","`app.MapHostedService<T>()`","`services.AddTimer<T>()`"],"a":1,"p":556},{"id":284,"k":"w","l":9,"n":223,"q":"W Quartz.NET zadania implementuje się jako klasy z interfejsem:","o":["`IHostedService`","`IHealthCheck`","`ITask`","`IJob`"],"a":3,"p":558},{"id":285,"k":"w","l":9,"n":224,"q":"Hangfire przechowuje zadania w:","o":["wyłącznie w plikach JSON","wyłącznie w ciasteczkach","tylko w DNS","SQL Server, Redis lub w pamięci"],"a":3,"p":560},{"id":286,"k":"w","l":9,"n":225,"q":"HTMX pozwala na:","o":["kompilację C# do WebAssembly","wykonywanie żądań AJAX bezpośrednio z atrybutów HTML bez pisania JavaScript","budowę kolejek wiadomości","testy mutacyjne"],"a":1,"p":564},{"id":287,"k":"w","l":9,"n":226,"q":"W podejściu HTMX dane z serwera są dostarczane najczęściej w postaci:","o":["fragmentów HTML","binarnej Protobuf","plików DLL","obrazów Docker"],"a":0,"p":564},{"id":288,"k":"w","l":9,"n":227,"q":"SignalR służy do:","o":["migracji bazy danych","testów jednostkowych","dwukierunkowej komunikacji w czasie rzeczywistym między serwerem a klientem","lokalizacji"],"a":2,"p":572},{"id":289,"k":"w","l":9,"n":228,"q":"SignalR może korzystać z transportów:","o":["wyłącznie FTP","tylko SMTP","wyłącznie gRPC","WebSocket, Server-Sent Events i long polling"],"a":3,"p":572},{"id":290,"k":"w","l":9,"n":229,"q":"Klasa obsługująca komunikację w SignalR to:","o":["`Hub`","`Controller`","`DbContext`","`PageModel`"],"a":0,"p":573},{"id":291,"k":"w","l":9,"n":230,"q":"Hub SignalR jest tworzony jako:","o":["singleton przechowujący stan","transient (nowa instancja na wywołanie), więc nie powinien przechowywać stanu","scoped na sesję użytkownika","statyczna klasa"],"a":1,"p":577},{"id":292,"k":"w","l":9,"n":231,"q":"Hub SignalR mapuje się w `Program.cs` przez:","o":["`app.UseHub<ChatHub>()`","`app.AddHub(\"/Chat\")`","`app.MapHub<ChatHub>(\"/Chat\")`","`app.MapChat()`"],"a":2,"p":575},{"id":293,"k":"w","l":9,"n":232,"q":"Skalowanie SignalR na wiele serwerów ułatwia:","o":["wyłączenie HTTPS","backplane, np. Redis","użycie tylko jednego klienta","zmiana na HTTP/1.0"],"a":1,"p":579},{"id":294,"k":"w","l":10,"n":233,"q":"Blazor to:","o":["framework front-endowy pozwalający pisać interfejs w C#","baza danych","serwer kolejek","biblioteka testów"],"a":0,"p":593},{"id":295,"k":"w","l":10,"n":234,"q":"Które z poniższych jest modelem hostingu Blazora?","o":["Blazor Mobile Cloud","Blazor FTP","Blazor WebAssembly","Blazor SQL"],"a":2,"p":594},{"id":296,"k":"w","l":10,"n":235,"q":"W modelu Blazor Server komponenty:","o":["wykonują się w całości w przeglądarce","działają bez połączenia sieciowego","działają wyłącznie w kontenerze Docker","wykonują się na serwerze, a UI jest aktualizowany przez połączenie SignalR"],"a":3,"p":595},{"id":297,"k":"w","l":10,"n":236,"q":"Ograniczeniem Blazor Server jest:","o":["konieczność WebAssembly w przeglądarce","brak obsługi offline i obciążenie serwera połączeniami","brak dostępu do bibliotek .NET","brak komponentów"],"a":1,"p":596},{"id":298,"k":"w","l":10,"n":237,"q":"W modelu Blazor WebAssembly aplikacja:","o":["działa tylko na serwerze","wymaga stałego połączenia SignalR","jest pobierana i uruchamiana po stronie klienta","działa wyłącznie offline w Dockerze"],"a":2,"p":598},{"id":299,"k":"w","l":10,"n":238,"q":"Kod aplikacji Blazor WebAssembly wysłany do klienta:","o":["nie może być zabezpieczony przed analizą","jest zaszyfrowany","działa tylko po zalogowaniu","jest niewidoczny dla użytkownika"],"a":0,"p":598},{"id":300,"k":"w","l":10,"n":239,"q":"Blazor Hybrid służy do budowy aplikacji:","o":["tylko serwerowych","tylko konsolowych","tylko usług w tle","mobilnych lub desktopowych współpracujących z elementami natywnymi"],"a":3,"p":599},{"id":301,"k":"w","l":10,"n":240,"q":"Komponenty Blazora zapisuje się w plikach z rozszerzeniem:","o":["`.razor`","`.blazor`","`.cshtml.cs`","`.resx`"],"a":0,"p":602},{"id":302,"k":"w","l":10,"n":241,"q":"Kod C# komponentu Blazor umieszcza się w bloku:","o":["`@script { }`","`@code { }`","`@model { }`","`@page { }`"],"a":1,"p":602},{"id":303,"k":"w","l":10,"n":242,"q":"Komponent Blazora jest klasą dziedziczącą po:","o":["`ControllerBase`","`PageModel`","`ComponentBase`","`DbContext`"],"a":2,"p":605},{"id":304,"k":"w","l":10,"n":243,"q":"Aby właściwość komponentu mogła przyjmować wartość z zewnątrz jak atrybut HTML, oznacza się ją atrybutem:","o":["`[Input]`","`[Bind]`","`[Public]`","`[Parameter]`"],"a":3,"p":605},{"id":305,"k":"w","l":10,"n":244,"q":"Plik `.razor.css` zapewnia:","o":["style globalne dla całej aplikacji","lokalizację komponentu","style CSS ograniczone do jednego komponentu","testy komponentu"],"a":2,"p":606},{"id":306,"k":"w","l":10,"n":245,"q":"Dyrektywa `@rendermode` określa:","o":["format pliku","tryb renderowania komponentu (np. Static, InteractiveServer)","język komponentu","kolejność middleware"],"a":1,"p":603},{"id":307,"k":"w","l":10,"n":246,"q":"Tryb renderowania Static Server:","o":["jest w pełni interaktywny w przeglądarce","wymaga WebAssembly","działa tylko offline","nie jest interaktywny"],"a":3,"p":603},{"id":308,"k":"w","l":10,"n":247,"q":"Tryb Interactive Auto:","o":["zaczyna jako Interactive Server, a potem przechodzi na WebAssembly","zaczyna jako WebAssembly, a potem przechodzi na Server","jest zawsze statyczny","działa tylko w testach"],"a":0,"p":603},{"id":309,"k":"w","l":10,"n":248,"q":"Dwukierunkowe wiązanie danych w Blazorze realizuje atrybut:","o":["`@inject`","`@layout`","`@bind`","`@attribute`"],"a":2,"p":609},{"id":310,"k":"w","l":10,"n":249,"q":"Zdarzenia DOM obsługuje się w Blazorze za pomocą atrybutów typu:","o":["`onclickjs`, `onchangejs`","`@onclick`, `@onchange`","`asp-click`","`bind-click`"],"a":1,"p":611},{"id":311,"k":"w","l":10,"n":250,"q":"Layout komponentów Blazor dziedziczy po:","o":["`Controller`","`ComponentLayout`","`PageModel`","`LayoutComponentBase`"],"a":3,"p":613},{"id":312,"k":"w","l":10,"n":251,"q":"Komponent `EditForm` w Blazorze:","o":["generuje formularz, obsługuje walidację i token antyforgery","służy do wysyłania e-maili","jest używany tylko w WebAPI","nie obsługuje data annotations"],"a":0,"p":615},{"id":313,"k":"w","l":10,"n":252,"q":"W Blazor Server stan aplikacji jest utrzymywany w pamięci serwera w tzw.:","o":["cookie jar","pipeline","circuit","bundle"],"a":2,"p":617},{"id":314,"k":"w","l":10,"n":253,"q":"Gdy połączenie circuit zostanie utracone i nie da się go odtworzyć, użytkownik:","o":["dostaje stary stan automatycznie","jest wylogowywany z systemu operacyjnego","traci dostęp na stałe","dostaje nowy circuit z czystym stanem"],"a":3,"p":617},{"id":315,"k":"w","l":10,"n":254,"q":"Do trwałego przechowywania stanu po stronie klienta w Blazor można użyć:","o":["wyłącznie pamięci serwera","localStorage lub sessionStorage (np. Protected Browser Storage)","pliku `.csproj`","rejestru Windows"],"a":1,"p":618},{"id":316,"k":"w","l":10,"n":255,"q":"W Blazorze obsługiwany jest tylko:","o":["`IStringLocalizer` (bez `IViewLocalizer`)","`IViewLocalizer` (bez `IStringLocalizer`)","wyłącznie pliki PO","żadna forma lokalizacji"],"a":0,"p":620},{"id":317,"k":"w","l":10,"n":256,"q":"Komponent `AuthorizeView` pozwala:","o":["tworzyć konta użytkowników","szyfrować dane","pokazywać fragmenty UI zależnie od uprawnień użytkownika","generować tokeny JWT"],"a":2,"p":621},{"id":318,"k":"w","l":10,"n":257,"q":"Uwierzytelnienie i autoryzacja po stronie klienta w Blazor WebAssembly:","o":["są w pełni niezawodne","mogą zostać ominięte","działają tylko offline","nie istnieją"],"a":1,"p":621},{"id":319,"k":"w","l":10,"n":258,"q":"Biblioteka bUnit służy do:","o":["testów obciążeniowych","mockowania HTTP","generowania migracji","testowania komponentów Blazora"],"a":3,"p":625},{"id":320,"k":"w","l":10,"n":259,"q":"Atrybut `[JSInvokable]` umożliwia:","o":["wywołanie metody .NET z kodu JavaScript","wywołanie JavaScript z .NET","lokalizację komponentu","wersjonowanie API"],"a":0,"p":627},{"id":321,"k":"w","l":10,"n":260,"q":"Do wywoływania JavaScript z kodu .NET w Blazorze służy:","o":["`IJobRuntime`","`IHubContext`","`ILogger`","`IJSRuntime`"],"a":3,"p":627}];
+</script>
+
+<script>
+(function () {
+  'use strict';
+
+  var Q = DATA;
+  var N_TEST = Q.filter(function (q) { return q.k === 't'; }).length;
+  var N_NEW = Q.length - N_TEST;
+  var TAGS_T = { 1: 'Pytania z pliku' };
+  var LET = ['A', 'B', 'C', 'D'];
+  var KEY = 'quiz-dotnet-v1';
+  var ICON_OK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+  var ICON_NO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+
+  var done = {};      // id -> 1 (dobrze) | 0 (źle); obecność klucza = pytanie wypadło z puli
+  var scope = 'all';
+  var cur = null;
+  var picked = null;
+  var armed = false;
+  var armTimer = null;
+
+  function $(id) { return document.getElementById(id); }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function fmt(s) { return esc(s).replace(/`([^`]+)`/g, '<code>$1</code>'); }
+  function pl(n) {
+    if (n === 1) return 'pytanie';
+    var a = n % 10, b = n % 100;
+    return (a >= 2 && a <= 4 && !(b >= 12 && b <= 14)) ? 'pytania' : 'pytań';
+  }
+
+  var byId = {};
+  Q.forEach(function (q) { byId[q.id] = q; });
+
+  function inScope(q, sc) {
+    if (sc === 'all') return true;
+    if (sc === 'tests') return q.k === 't';
+    if (sc === 'new') return q.k === 'w';
+    if (sc.charAt(0) === 'w') return q.k === 'w' && q.l === +sc.slice(1);
+    return false;
+  }
+  function validScope(sc) {
+    return typeof sc === 'string' && Q.some(function (q) { return inScope(q, sc); });
+  }
+
+  function load() {
+    try {
+      var s = JSON.parse(localStorage.getItem(KEY) || 'null');
+      if (s && s.done) {
+        Object.keys(s.done).forEach(function (k) { if (byId[k]) done[k] = s.done[k] ? 1 : 0; });
+      }
+      var sc = s && (s.scope || (s.filter === '1' ? 't1' : s.filter === '2' ? 't2' : 'all'));
+      if (validScope(sc)) scope = sc;
+    } catch (e) {}
+  }
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify({ done: done, scope: scope })); } catch (e) {}
+  }
+
+  function counts(sc) {
+    var total = 0, rem = 0, ok = 0, ans = 0;
+    Q.forEach(function (q) {
+      if (!inScope(q, sc)) return;
+      total++;
+      if (q.id in done) { ans++; if (done[q.id] === 1) ok++; } else rem++;
+    });
+    return { total: total, rem: rem, ok: ok, ans: ans };
+  }
+
+  function buildScope() {
+    var sel = $('scope');
+    function opt(v, label) {
+      var c = counts(v);
+      return '<option value="' + v + '"' + (v === scope ? ' selected' : '') + '>' + esc(label) + ' (' + c.rem + ' z ' + c.total + ')</option>';
+    }
+    var h = opt('all', 'Wszystkie pytania') + opt('tests', 'Pytania z pliku (39)') + opt('new', 'Nowe pytania z wykładów');
+    h += '<optgroup label="Wykłady">';
+    LECT.forEach(function (t, i) {
+      var v = 'w' + (i + 1);
+      if (Q.some(function (q) { return inScope(q, v); })) h += opt(v, (i + 1) + '. ' + t);
+    });
+    h += '</optgroup>';
+    sel.innerHTML = h;
+    sel.value = scope;
+  }
+
+  function renderChrome() {
+    var c = counts(scope);
+    $('left').textContent = c.rem;
+    $('total').textContent = c.total;
+    $('ok').textContent = c.ok;
+    $('ans').textContent = c.ans;
+    $('bar').style.width = (c.total ? c.ans / c.total * 100 : 0) + '%';
+    var t = $('track');
+    t.setAttribute('aria-valuenow', c.ans);
+    t.setAttribute('aria-valuemax', c.total);
+    buildScope();
+    var any = Object.keys(done).length;
+    var r = $('reset');
+    r.disabled = any === 0;
+    r.textContent = armed ? 'Na pewno? Kliknij ponownie' : 'Resetuj pulę';
+    r.classList.toggle('armed', armed);
+  }
+
+  function endHTML() {
+    var c = counts(scope);
+    var all = counts('all');
+    if (all.rem === 0) {
+      var pct = Math.round(all.ok / all.total * 100);
+      return '<div class="end"><p class="eyebrow">Pula wyczerpana</p>' +
+        '<p class="score">' + all.ok + ' / ' + all.total + '</p>' +
+        '<p class="muted">poprawnych odpowiedzi (' + pct + '%). Wszystkie pytania zostały już wylosowane.</p>' +
+        '<button type="button" class="btn" data-act="reset">Zacznij od nowa</button></div>';
+    }
+    return '<div class="end"><p class="eyebrow">Ten zakres jest wyczerpany</p>' +
+      '<p class="score">' + c.ok + ' / ' + c.ans + '</p>' +
+      '<p class="muted">poprawnych odpowiedzi w tym zakresie. W całej puli zostało jeszcze ' + all.rem + ' ' + pl(all.rem) + '.</p>' +
+      '<div class="row"><button type="button" class="btn" data-act="all">Losuj z całej puli</button>' +
+      '<button type="button" class="btn alt" data-act="reset">Resetuj pulę</button></div></div>';
+  }
+
+  function tagOf(q) {
+    return q.k === 't' ? TAGS_T[q.s] : 'Wykład ' + q.l + ' · ' + LECT[q.l - 1];
+  }
+
+  function cardHTML() {
+    if (!cur) return endHTML();
+    var q = cur, ans = picked !== null;
+    var h = '<div class="meta"><span>' + esc(tagOf(q)) + '</span><span>nr ' + q.n + '</span></div>';
+    h += '<h2 class="q" tabindex="-1">' + fmt(q.q) + '</h2>';
+    h += '<ol class="opts">' + q.o.map(function (t, i) {
+      var cls = 'opt', mark = '';
+      if (ans) {
+        if (i === q.a) { cls += ' is-right'; mark = ICON_OK; }
+        else if (i === picked) { cls += ' is-wrong'; mark = ICON_NO; }
+        else cls += ' is-dim';
+      }
+      return '<li><button type="button" class="' + cls + '" data-i="' + i + '"' + (ans ? ' aria-disabled="true"' : '') + '>' +
+        '<span class="ltr">' + LET[i] + '</span><span class="txt">' + fmt(t) + '</span><span class="mark">' + mark + '</span></button></li>';
+    }).join('') + '</ol>';
+    if (ans) {
+      var good = picked === q.a;
+      h += '<div class="result ' + (good ? 'good' : 'bad') + '" role="status"><strong>' + (good ? 'Dobrze.' : 'Źle.') + '</strong>' +
+        (good ? '' : '<span>Poprawna odpowiedź: ' + LET[q.a] + '.</span>') + '</div>';
+      if (q.note) h += '<p class="note">Mniej pewne pytanie. ' + esc(q.note) + '</p>';
+      if (q.k === 'w') h += '<p class="note">Źródło: wykład „' + esc(LECT[q.l - 1]) + '”, strona ' + q.p + ' w pliku PDF.</p>';
+      h += '<button type="button" class="btn" data-act="next">Następne pytanie</button>';
+    } else {
+      h += '<p class="hint">Klawisze A, B, C, D wybierają odpowiedź.</p>';
+    }
+    return h;
+  }
+
+  function renderCard() { $('card').innerHTML = cardHTML(); }
+  function render() { renderChrome(); renderCard(); }
+
+  function next(focusQuestion) {
+    var p = Q.filter(function (q) { return !(q.id in done) && inScope(q, scope); });
+    cur = p.length ? p[Math.floor(Math.random() * p.length)] : null;
+    picked = null;
+    render();
+    if (focusQuestion) {
+      var h = $('card').querySelector('[tabindex="-1"]');
+      if (h) h.focus();
+    }
+  }
+
+  function choose(i) {
+    if (!cur || picked !== null) return;
+    picked = i;
+    done[cur.id] = (i === cur.a) ? 1 : 0;
+    save();
+    render();
+    var n = $('card').querySelector('[data-act="next"]');
+    if (n) n.focus();
+  }
+
+  function hardReset() {
+    done = {};
+    armed = false;
+    clearTimeout(armTimer);
+    save();
+    next(true);
+  }
+
+  function onReset() {
+    if (armed) { hardReset(); return; }
+    armed = true;
+    clearTimeout(armTimer);
+    armTimer = setTimeout(function () { armed = false; renderChrome(); }, 4000);
+    renderChrome();
+  }
+
+  $('scope').addEventListener('change', function (e) {
+    if (!validScope(e.target.value)) return;
+    scope = e.target.value;
+    save();
+    next(false);
+  });
+  $('reset').addEventListener('click', onReset);
+  $('card').addEventListener('click', function (e) {
+    var o = e.target.closest('.opt');
+    if (o) { choose(+o.getAttribute('data-i')); return; }
+    var a = e.target.closest('[data-act]');
+    if (!a) return;
+    var act = a.getAttribute('data-act');
+    if (act === 'next') next(true);
+    else if (act === 'all') { scope = 'all'; save(); next(true); }
+    else if (act === 'reset') hardReset();
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.metaKey || e.ctrlKey || e.altKey || !cur) return;
+    if (e.target && e.target.tagName === 'SELECT') return;
+    if (picked === null) {
+      var i = e.key.length === 1 ? 'abcd'.indexOf(e.key.toLowerCase()) : -1;
+      if (i > -1) { e.preventDefault(); choose(i); }
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      next(true);
+    }
+  });
+
+  $('sub').textContent = Q.length + ' pytań w puli: ' + N_TEST + ' z pliku z pytaniami i ' + N_NEW + ' nowych, napisanych do wykładów.';
+  $('total').textContent = Q.length;
+  load();
+  next(false);
+})();
+</script>
+</body>
+</html>
